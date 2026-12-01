@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ユースケース図メーカー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/js/fontawesome.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/js/solid.min.js" defer onload="document.documentElement.classList.add('fa-ok')"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 道具。飾らない Web1.0、中身優先
+   IDEA: 方眼ノートに図を一枚ずつ貼っていくスクラップ帳
+   PICTURE: 描画されたユースケース図そのもの
+   COLOUR and TYPE: デジタル庁DS準拠 青 #0017C1 / 墨 #1A1A1C / 白、Noto Sans JP
+   LAYOUT: 上に図の積み上げ、下に入力欄とライブプレビュー */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#1a1a1c,#e8e8eb);--sub:light-dark(#626264,#a8a8ac);--line:light-dark(#949497,#5c5c60);--pri:light-dark(#0017c1,#7b8cff);--soft:light-dark(#f2f2f2,#1d1d20);--err:light-dark(#ec0000,#ff7b7b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans JP",sans-serif;overflow-x:clip}
+main{max-width:1200px;margin:0 auto;padding:16px max(4vw,12px) 64px}
+h1{font-size:24px;line-height:1.3;margin:8px 0 4px}
+h2{font-size:18px;margin:0}
+p.lead{margin:0 0 16px;color:var(--sub);font-size:14px}
+.card{border:1px solid var(--line);border-radius:8px;margin:0 0 16px;overflow:hidden}
+.card header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--soft);border-bottom:1px solid var(--line)}
+.card header .no{color:var(--sub);font-size:14px;margin-right:8px}
+.paper{background:#fff;overflow-x:auto;padding:12px}
+.paper svg{display:block;margin:0 auto;max-width:100%;height:auto;cursor:zoom-in}
+#vw{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column}
+#vw[hidden]{display:none}
+#vw .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--line);background:var(--soft)}
+#vw .bar .sp{flex:1}
+#vw .stage{flex:1;overflow:auto;background:#fff;-webkit-overflow-scrolling:touch}
+#vw .stage svg{display:block;margin:12px auto;max-width:none;height:auto}
+@media(max-width:700px){
+  main{padding:12px 10px 48px}
+  h1{font-size:20px}
+  .paper{padding:6px}
+  .card header{padding:6px 8px}
+  .card header{flex-wrap:nowrap;flex-direction:column;align-items:stretch;gap:4px}
+  .card header .btns,#vw .bar{flex-wrap:nowrap;overflow-x:auto}
+  .card header .btns button,#vw .bar button{flex:none;min-height:34px;padding:2px 10px;font-size:13px}
+  p.lead{font-size:13px}
+}
+.paper svg:hover{outline:2px solid var(--pri);outline-offset:4px}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+#ov[hidden]{display:none}
+#ov .box{background:var(--bg);border-radius:8px;padding:16px;max-width:100%;max-height:100%;overflow:auto}
+#ov img{display:block;max-width:100%;height:auto;background:#fff;margin:8px 0}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:14px;min-height:36px;padding:4px 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:6px;border:1px solid var(--pri);background:var(--bg);color:var(--pri);cursor:pointer}
+button.main{background:var(--pri);color:var(--bg);font-weight:700;min-height:44px;padding:6px 24px}
+button.ico{min-width:40px;padding:4px 10px}
+.fa-ok button.ico .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+button svg.svg-inline--fa{width:1em;height:1em}
+button.danger{border-color:var(--err);color:var(--err)}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,textarea:focus-visible{outline:3px solid #ffd43d;outline-offset:2px}
+.editor{border:2px solid var(--pri);border-radius:8px;padding:12px}
+.editor .row{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+textarea{width:100%;min-height:220px;font:15px/1.6 ui-monospace,"Noto Sans JP",monospace;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);resize:vertical}
+.preview{border:1px dashed var(--line);border-radius:6px;min-height:200px}
+.msg{font-size:14px;color:var(--err);margin:6px 0 0;min-height:1.5em}
+.note{font-size:14px;color:var(--sub);margin:6px 0 0;min-height:1.5em}
+.empty{padding:24px;text-align:center;color:var(--sub);border:1px dashed var(--line);border-radius:8px;margin-bottom:16px}
+details{margin-top:12px;font-size:14px}
+details pre{background:var(--soft);padding:10px;border-radius:6px;overflow-x:auto}
+table{border-collapse:collapse;font-size:14px;margin-top:8px}
+td,th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+code{background:var(--soft);padding:0 4px;border-radius:3px}
+.foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>ユースケース図メーカー</h1>
+<p class="lead">下で書いて「追加」すると、図が上に積み上がります。<strong>図をクリックで拡大表示</strong>。コピーや保存はボタンから。</p>
+
+<div id="list"></div>
+
+<section class="editor" aria-labelledby="edh">
+  <div class="foot" style="margin:0 0 8px"><h2 id="edh">新しい図</h2>
+    <div class="btns"><button id="tplUC"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>ひな形</span></button></div></div>
+  <div class="row">
+    <div>
+      <textarea id="src" spellcheck="false" aria-label="ユースケース図の記述"></textarea>
+    </div>
+    <div class="preview paper" id="pv" aria-label="プレビュー"></div>
+  </div>
+  <div class="btns" style="margin-top:8px"><button id="pvView" class="ico" title="拡大表示" aria-label="拡大表示"><i class="fa-solid fa-expand" aria-hidden="true"></i><span class="lbl">拡大表示</span></button><button id="pvCopy" class="ico" title="画像コピー" aria-label="画像コピー"><i class="fa-solid fa-clipboard" aria-hidden="true"></i><span class="lbl">画像コピー</span></button><button id="pvPng" class="ico" title="PNG保存" aria-label="PNG保存"><i class="fa-solid fa-download" aria-hidden="true"></i><span class="lbl">PNG保存</span></button></div>
+  <p class="msg" id="msg"></p>
+  <div class="foot">
+    <div class="btns">
+      <button class="main" id="add" title="Ctrl+Enter でも追加"><i class="fa-solid fa-plus" aria-hidden="true"></i><span id="addl">追加</span></button>
+      <button id="cancel" class="ico" title="編集をやめる" aria-label="編集をやめる" hidden><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="lbl">編集をやめる</span></button>
+      <button id="clear" class="ico" title="入力をクリア" aria-label="入力をクリア"><i class="fa-solid fa-eraser" aria-hidden="true"></i><span class="lbl">入力をクリア</span></button>
+    </div>
+    <div class="btns">
+      <button id="undo" hidden><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span>元に戻す</span></button>
+      <button id="copyall" class="ico" title="全図のテキストをコピー" aria-label="全図のテキストをコピー"><i class="fa-solid fa-file-lines" aria-hidden="true"></i><span class="lbl">全図のテキストをコピー</span></button>
+    </div>
+  </div>
+  <p class="note" id="note"></p>
+  <details>
+    <summary>書き方</summary>
+    <table>
+      <tr><th>書き方</th><th>意味</th></tr>
+      <tr><td><code># 図書館システム</code></td><td>システム境界の名前</td></tr>
+      <tr><td><code>利用者：本を探す、本を借りる</code></td><td>アクター（左）と、関連するユースケース（<code>,</code> か <code>、</code> 区切り）</td></tr>
+      <tr><td><code>＞決済サービス：料金を払う</code></td><td>行頭の <code>＞</code>（半角 <code>&gt;</code> も可）で右側のアクター（外部システムなど）</td></tr>
+      <tr><td><code>- 在庫を確認する</code></td><td>アクターと結ばないユースケース</td></tr>
+      <tr><td><code>利用者 → 本を借りる → 会員を確認する</code></td><td>矢印でつなぐ。何個でも連続できます。<strong>先頭は常にアクター</strong>（<code>＞利用者</code> なら右側）。<strong>1行が横一列</strong>になり、同じ名前が別の行にあってもまとめずに別々に描きます。末尾に <code>＞名前</code> を書くと右側のアクターにつながります。「→」は「やじるし」で変換（<code>-&gt;</code> も可）</td></tr>
+      <tr><td><code>利用者：本を探す、本を借りる → 会員を確認する</code></td><td>アクター行の中でも矢印を続けられます</td></tr>
+      <tr><td><code>司書 → 紙の台帳 →→ バーコード → 即時記録</code></td><td><strong>「→→」の次がソリューション</strong>（点線の箱）。先頭がアクター、その次が今の状態（As-Is）、ソリューションの後があるべき状態（To-Be）。「→→」は1行に何回でも使え、その直後がすべてソリューションになります（例：<code>担当者 → 家 →→ 徒歩 → 駅 →→ 電車 → 会社</code>）。先頭のアクターを省くと「今の状態 →→ ソリューション → あるべき状態」</td></tr>
+      <tr><td><code>// メモ</code></td><td>コメント行</td></tr>
+      <tr><td>コロン</td><td>全角「：」でも半角「:」でも可</td></tr>
+      <tr><td>全角スペース</td><td>半角スペースと同じ扱い。名前の中の連続スペースは1つにまとめます</td></tr>
+    </table>
+
+  </details>
+</section>
+</main>
+<div id="vw" hidden role="dialog" aria-modal="true" aria-label="図を拡大表示">
+  <div class="bar"><button id="vwOut" class="ico" title="縮小" aria-label="縮小"><i class="fa-solid fa-magnifying-glass-minus" aria-hidden="true"></i><span class="lbl">縮小</span></button><button id="vwIn" class="ico" title="拡大" aria-label="拡大"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i><span class="lbl">拡大</span></button><button id="vwFit" class="ico" title="全体を表示" aria-label="全体を表示"><i class="fa-solid fa-maximize" aria-hidden="true"></i><span class="lbl">全体を表示</span></button><span class="sp"></span><button id="vwCopy" class="ico" title="画像コピー" aria-label="画像コピー"><i class="fa-solid fa-clipboard" aria-hidden="true"></i><span class="lbl">画像コピー</span></button><button id="vwPng" class="ico" title="PNG保存" aria-label="PNG保存"><i class="fa-solid fa-download" aria-hidden="true"></i><span class="lbl">PNG保存</span></button><button id="vwClose" class="ico main" title="閉じる" aria-label="閉じる"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="lbl">閉じる</span></button></div>
+  <div class="stage" id="vwStage"></div>
+</div>
+<div id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovh"><div class="box">
+  <h2 id="ovh">画像を直接コピーできませんでした</h2>
+  <p class="note" style="margin:0">下の画像を右クリック（スマホは長押し）して「画像をコピー」を選んでください。</p>
+  <img id="ovimg" alt="図の画像">
+  <button id="ovclose">閉じる</button>
+</div></div>
+
+<script>
+{
+const SAMPLE=`# 図書館システム
+利用者：本を検索する
+司書：貸出を記録する、蔵書を登録する
+利用者 → 本を借りる → 会員を確認する
+利用者 → 本を返す → 延滞を確認する → ＞延滞通知サービス
+- 蔵書を点検する
+司書 → 紙の貸出台帳 →→ バーコード貸出 → 即時の貸出記録`;
+const UC_TPL=`# システム名
+利用者：ユースケースA、ユースケースB
+利用者 → ユースケースC → ユースケースD
+担当者 → 今の状態 →→ ソリューション → あるべき状態
+＞外部システム：ユースケースE`;
+const S=1.5; // 図の表示倍率
+const KEY='ucd-maker-v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cv=document.createElement('canvas').getContext('2d');
+const FONT='"Noto Sans JP",sans-serif';
+const tw=(s,px=14)=>{cv.font=px+'px '+FONT;return cv.measureText(s).width};
+
+let items=[],editing=-1,lastDel=null;
+function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.items)){items=v.items;$('src').value=v.draft??'';return true}}catch(e){}return false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({items,draft:$('src').value}))}catch(e){}}
+
+/* ---------- 構文解析 ---------- */
+function parseUC(src){
+  const d={kind:'uc',title:'',flows:[],actors:[],ucs:[],links:[],rels:[],errs:[]};
+  const ui=new Map(),ai=new Map();
+  const ARW=/\s*→\s*/;
+  const norm=raw=>raw.replace(/-+>|⇒/g,'→').replace(/[\s　]+/g,' ').trim();
+  const head=l=>{const m=l.match(/^([^:：]+?)\s*[:：]\s*(.*)$/);if(!m||ARW.test(m[1])||/^[#\-・*]|^\/\//.test(l))return null;
+    let n=m[1].trim(),side='L';if(/^[>＞]/.test(n)){side='R';n=n.slice(1).trim()}return{n,side,rest:m[2]}};
+  // 先にアクター名を集める（矢印の中でもアクターとして扱うため）
+  const known=new Map();
+  src.split(/\r?\n/).forEach(raw=>{const h=head(norm(raw));if(h&&h.n&&!known.has(h.n))known.set(h.n,h.side)});
+  const uc=n=>{if(!ui.has(n)){ui.set(n,d.ucs.length);d.ucs.push({name:n})}return ui.get(n)};
+  const ac=(n,side)=>{if(!ai.has(n)){ai.set(n,d.actors.length);d.actors.push({name:n,side})}return ai.get(n)};
+  const one=raw=>{const n=raw.trim();if(/^[>＞]/.test(n))return ac(n.slice(1).trim(),'R');if(known.has(n))return ac(n,known.get(n));return uc(n)};
+  const link=(a,u)=>{if(!d.links.some(k=>k.a===a&&k.u===u))d.links.push({a,u})};
+  const tok=t=>{const tk=t.split(/\s*(→\s*→|→)\s*/),ns=[],dbl=[];for(let k=0;k<tk.length;k+=2){ns.push(tk[k].trim());dbl.push(k>0&&tk[k-1].replace(/\s/g,'')==='→→')}return{ns,dbl}};
+  // 矢印の行は1行＝1列（横一列）。同じ名前でも行ごとに別の箱として描く
+  const row=(ns,dbl,a,i)=>{
+    if(ns.some(x=>!x)){d.errs.push(`${i+1}行目: 矢印の前後に名前を書いてください`);return}
+    let ra=null;const last=ns[ns.length-1];
+    if(ns.length>1&&(/^[>＞]/.test(last)||known.get(last)==='R')){ra=ac(last.replace(/^[>＞]/,'').trim(),'R');ns=ns.slice(0,-1);dbl=dbl.slice(0,-1)}
+    const any=dbl.some(Boolean);
+    d.flows.push({a,ra,items:ns.map((n,k)=>({t:dbl[k]?'sol':any?'state':'uc',n}))})};
+  src.split(/\r?\n/).forEach((raw,i)=>{
+    const l=norm(raw);let m;
+    if(!l||l.startsWith('//'))return;
+    if(m=l.match(/^#\s*(.*)$/)){d.title=m[1].trim();return}
+    const h=head(l);
+    if(h){
+      if(!h.n){d.errs.push(`${i+1}行目: アクター名がありません`);return}
+      const a=ac(h.n,h.side);
+      h.rest.split(/[,，、]/).map(s=>s.trim()).filter(Boolean).forEach(item=>{
+        if(ARW.test(item)){const{ns,dbl}=tok(item);row(ns,dbl,a,i)}else link(a,uc(item))});
+      return}
+    if(ARW.test(l)){
+      let{ns,dbl}=tok(l.replace(/\s*[:：][^→]*$/,''));
+      if(ns.some(x=>!x)){d.errs.push(`${i+1}行目: 矢印の前後に名前を書いてください`);return}
+      const any=dbl.some(Boolean);let a=null;
+      // 先頭はアクター（「→→」で始まる行や「今 →→ 解決」だけの行は除く）
+      if(ns.length>=2&&!dbl[1]&&(ns.length>2||!any)){const n=ns[0],r=/^[>＞]/.test(n),nm=r?n.slice(1).trim():n;a=ac(nm,r?'R':(known.get(nm)||'L'));ns=ns.slice(1);dbl=dbl.slice(1)}
+      row(ns,dbl,a,i);return}
+    if(m=l.match(/^[-・*]\s*(.+)$/)){one(m[1]);return}
+    one(l);
+  });
+  return d;
+}
+
+/* ---------- レイアウトと描画 ---------- */
+const RY=22,STEP=62,PAD=30,CGAP=70;
+function edge(cx,cy,rx,ry,px,py){const dx=px-cx,dy=py-cy;if(!dx&&!dy)return[cx,cy];const t=1/Math.sqrt(dx*dx/(rx*rx)+dy*dy/(ry*ry));return[cx+dx*t,cy+dy*t]}
+function renderUC(d){
+  if(!d.ucs.length&&!d.actors.length&&!d.flows.length)return EMPTY;
+  const FH=44,FG=56;
+  d.flows.forEach(f=>{f.items.forEach(b=>b.w=b.t==='uc'?Math.max(112,tw(b.n)+52):Math.max(90,tw(b.n)+32));f.w=f.items.reduce((a,b)=>a+b.w,0)+FG*(f.items.length-1)});
+  d.ucs.forEach(u=>{u.rx=Math.max(56,tw(u.name)/2+26);u.col=0});
+  // 列：アクターに結ばれたもの・矢印を受けないものは0列。矢印の先は元の列+1
+  const linked=new Set(d.links.filter(k=>d.actors[k.a].side==='L').map(k=>k.u));
+  {const es=d.rels.filter(r=>!linked.has(r.to)),deg=d.ucs.map(()=>0),done=d.ucs.map(()=>false);
+    es.forEach(r=>deg[r.to]++);
+    const q=d.ucs.map((_,i)=>i).filter(i=>!deg[i]);
+    const go=i=>{done[i]=true;es.filter(r=>r.from===i&&!done[r.to]).forEach(r=>{const B=d.ucs[r.to];B.col=Math.max(B.col,d.ucs[i].col+1);if(--deg[r.to]===0)q.push(r.to)})};
+    for(;;){while(q.length){const i=q.shift();if(!done[i])go(i)}
+      const k=done.indexOf(false);if(k<0)break;go(k)}}
+  const nc=Math.max(0,...d.ucs.map(u=>u.col))+1;
+  const cw=[...Array(nc)].map((_,c)=>Math.max(c?0:120,...d.ucs.filter(u=>u.col===c).map(u=>u.rx*2)));
+  const L=d.actors.filter(a=>a.side==='L'),R=d.actors.filter(a=>a.side==='R');
+  const aw=list=>list.length?Math.max(70,...list.map(a=>tw(a.name,13)+16)):0;
+  const lw=aw(L),rw=aw(R);
+  const boxX=(lw?lw+40:0)+10,boxY=10,top=boxY+(d.title?52:24);
+  const boxW=Math.max(PAD+cw.reduce((a,b)=>a+b,0)+CGAP*(nc-1)+PAD,PAD+Math.max(0,...d.flows.map(f=>f.w))+PAD);
+  let cx=boxX+PAD;
+  cw.forEach((w,c)=>{const us=d.ucs.filter(u=>u.col===c);
+    us.forEach(u=>u.x=cx+w/2);
+    if(c===0){
+      // 同じアクターのユースケースをまとめて並べ、線の交差を減らす
+      const ord=d.actors.map((a,i)=>(a.side==='L'?0:1e4)+i);
+      const key=u=>{const i=d.ucs.indexOf(u);const ks=d.links.filter(k=>k.u===i).map(k=>ord[k.a]);return ks.length?Math.min(...ks):2e4};
+      us.map((u,i)=>({u,k:key(u),i})).sort((a,b)=>a.k-b.k||a.i-b.i).forEach((o,i)=>o.u.y=top+RY+i*STEP)}
+    else{let p=-1e9;
+      us.map((u,k)=>{const ys=d.rels.filter(r=>d.ucs[r.to]===u&&d.ucs[r.from].y!=null).map(r=>d.ucs[r.from].y);
+        return{u,want:ys.length?ys.reduce((a,b)=>a+b,0)/ys.length:top+RY+k*STEP}})
+      .sort((a,b)=>a.want-b.want).forEach(o=>{o.u.y=Math.max(o.want,p+STEP,top+RY);p=o.u.y})}
+    cx+=w+CGAP});
+  let ucB=Math.max(top,...d.ucs.map(u=>u.y+RY));
+  // As-Is →→ ソリューション → To-Be の行はユースケースの下に横一列で
+  {let fy=(d.ucs.length?ucB+30:top)+FH/2;d.flows.forEach(f=>{f.y=fy;let x=boxX+PAD;f.items.forEach(b=>{b.x=x;x+=b.w+FG});fy+=FH+26});
+   if(d.flows.length)ucB=d.flows[d.flows.length-1].y+FH/2}
+  // アクター配置
+  const place=(list,x)=>{let p=-1e9;
+    list.map((a,k)=>{const ys=d.links.filter(l=>d.actors[l.a]===a).map(l=>d.ucs[l.u].y).concat(d.flows.filter(f=>(f.a!=null&&d.actors[f.a]===a)||(f.ra!=null&&d.actors[f.ra]===a)).map(f=>f.y));
+      return{a,want:ys.length?ys.reduce((s,v)=>s+v,0)/ys.length:top+40+k*100}})
+    .sort((m,n)=>m.want-n.want).forEach(o=>{o.a.y=Math.max(o.want,p+100,top+30);o.a.x=x;p=o.a.y})};
+  place(L,10+lw/2);place(R,boxX+boxW+40+rw/2);
+  const acB=Math.max(0,...d.actors.map(a=>a.y+50));
+  const boxH=Math.max(ucB+PAD,acB)-boxY;
+  const W=boxX+boxW+(rw?40+rw:0)+10,H=boxY+boxH+12;
+  let s=svgHead(W,H,d.title||'ユースケース図');
+  s+=`<rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" fill="#fff" stroke="#1a1a1c" stroke-width="1.5"/>`;
+  if(d.title)s+=`<text x="${boxX+boxW/2}" y="${boxY+30}" text-anchor="middle" font-weight="700" font-size="16" fill="#1a1a1c">${esc(d.title)}</text>`;
+  // 関連線
+  d.links.forEach(l=>{const a=d.actors[l.a],u=d.ucs[l.u];const sx=a.side==='L'?a.x+16:a.x-16,sy=a.y-8;
+    const[ex,ey]=edge(u.x,u.y,u.rx,RY,sx,sy);s+=`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#1a1a1c" stroke-width="1.2"/>`});
+  // 矢印
+  d.rels.forEach(r=>{const A=d.ucs[r.from],B=d.ucs[r.to];
+    const[x1,y1]=edge(A.x,A.y,A.rx,RY,B.x,B.y),[x2,y2]=edge(B.x,B.y,B.rx,RY,A.x,A.y);
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1a1a1c" stroke-width="1.2" marker-end="url(#ar)"/>`});
+  d.ucs.forEach(u=>{s+=`<ellipse cx="${u.x}" cy="${u.y}" rx="${u.rx}" ry="${RY}" fill="#e8f1fe" stroke="#0017c1" stroke-width="1.5"/><text x="${u.x}" y="${u.y+5}" text-anchor="middle" fill="#1a1a1c">${esc(u.name)}</text>`});
+  d.flows.forEach(f=>{
+    if(f.a!=null){const a=d.actors[f.a],L=a.side==='L',sx=L?a.x+16:a.x-16,sy=a.y-8,b=L?f.items[0]:f.items[f.items.length-1];
+      s+=`<line x1="${sx}" y1="${sy}" x2="${L?b.x:b.x+b.w}" y2="${f.y}" stroke="#1a1a1c" stroke-width="1.2"/>`}
+    if(f.ra!=null){const a=d.actors[f.ra],b=f.items[f.items.length-1];
+      s+=`<line x1="${b.x+b.w}" y1="${f.y}" x2="${a.x-16}" y2="${a.y-8}" stroke="#1a1a1c" stroke-width="1.2"/>`}
+    f.items.forEach((b,k)=>{const sol=b.t==='sol';
+      s+=b.t==='uc'?`<ellipse cx="${b.x+b.w/2}" cy="${f.y}" rx="${b.w/2}" ry="${FH/2}" fill="#e8f1fe" stroke="#0017c1" stroke-width="1.5"/><text x="${b.x+b.w/2}" y="${f.y+5}" text-anchor="middle" fill="#1a1a1c">${esc(b.n)}</text>`
+        :`<rect x="${b.x}" y="${f.y-FH/2}" width="${b.w}" height="${FH}" fill="${sol?'#fff':'#e8f1fe'}" stroke="${sol?'#1a1a1c':'#0017c1'}" stroke-width="1.5"${sol?' stroke-dasharray="6 4"':''}/>`+
+        `<text x="${b.x+b.w/2}" y="${f.y+5}" text-anchor="middle" fill="#1a1a1c"${sol?' font-weight="700"':''}>${esc(b.n)}</text>`;
+      if(k)s+=`<line x1="${b.x-FG+6}" y1="${f.y}" x2="${b.x-6}" y2="${f.y}" stroke="#1a1a1c" stroke-width="1.4" marker-end="url(#ar)"/>`})});
+  d.actors.forEach(a=>{const{x,y}=a;
+    s+=`<g stroke="#1a1a1c" stroke-width="1.6" fill="none"><circle cx="${x}" cy="${y-30}" r="9" fill="#fff"/><line x1="${x}" y1="${y-21}" x2="${x}" y2="${y+4}"/><line x1="${x-15}" y1="${y-12}" x2="${x+15}" y2="${y-12}"/><line x1="${x}" y1="${y+4}" x2="${x-12}" y2="${y+24}"/><line x1="${x}" y1="${y+4}" x2="${x+12}" y2="${y+24}"/></g>`;
+    s+=`<text x="${x}" y="${y+42}" text-anchor="middle" font-size="13" fill="#1a1a1c">${esc(a.name)}</text>`});
+  return s+'</svg>';
+}
+
+function svgHead(W,H,label){W=Math.ceil(W);H=Math.ceil(H);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(W*S)}" height="${Math.ceil(H*S)}" viewBox="0 0 ${W} ${H}" font-family='${FONT}' font-size="14" role="img" aria-label="${esc(label)}"><title>クリックで拡大表示</title>`+
+  `<defs><marker id="ar" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,0 L10,5 L0,10" fill="none" stroke="#1a1a1c" stroke-width="1.4"/></marker></defs>`+
+  `<rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>`}
+const EMPTY='<p style="color:#626264;text-align:center;padding:40px 8px;margin:0">ここに図が表示されます</p>';
+
+/* ---------- 振り分け ---------- */
+const parse=parseUC,render=renderUC;
+const hasBody=d=>!!(d.ucs.length||d.actors.length||d.flows.length);
+
+/* ---------- 画面 ---------- */
+const ib=(n,l,a,i,dis='',cls='')=>`<button class="ico ${cls}" data-a="${a}" data-i="${i}" title="${l}" aria-label="${l}" ${dis}><i class="fa-solid fa-${n}" aria-hidden="true"></i><span class="lbl">${l}</span></button>`;
+function drawList(){
+  const el=$('list');
+  if(!items.length){el.innerHTML='<div class="empty">まだ図はありません。下で書いて「追加」してください。</div>';return}
+  el.innerHTML=items.map((src,i)=>{const d=parse(src);return `<article class="card"${i===editing?' style="border-color:var(--pri);border-width:2px"':''}>
+    <header><h2><span class="no">#${i+1}</span>${esc(d.title||'（無題）')}${i===editing?' <span class="no">編集中</span>':''}</h2>
+    <div class="btns">
+      ${ib('arrow-up','上へ','up',i,i?'':'disabled')}
+      ${ib('arrow-down','下へ','down',i,i<items.length-1?'':'disabled')}
+      ${ib('pen','編集','edit',i)}
+      ${ib('clone','複製','dup',i)}
+      ${ib('clipboard','画像コピー','copy',i)}
+      ${ib('download','PNG保存','png',i)}
+      ${ib('trash','削除','del',i,'','danger')}
+    </div></header>
+    <div class="paper">${render(d)}</div></article>`}).join('');
+}
+function preview(){
+  const d=parse($('src').value);
+  $('pv').innerHTML=render(d);
+  $('msg').textContent=d.errs.join(' / ');
+  save();
+}
+function setMode(){
+  $('addl').textContent=editing>=0?`#${editing+1} を更新`:'追加';
+  $('cancel').hidden=editing<0;
+  $('edh').textContent=editing>=0?`#${editing+1} を編集中`:'新しい図';
+}
+const note=t=>{$('note').textContent=t;clearTimeout(note.t);note.t=setTimeout(()=>$('note').textContent='',4000)};
+async function copy(text,label){try{await navigator.clipboard.writeText(text);note(label+'をコピーしました')}catch(e){note('コピーできませんでした。ブラウザの設定を確認してください')}}
+
+function toPng(svg){return new Promise((res,rej)=>{
+  const img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  img.onload=()=>{const k=2,c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+    const g=c.getContext('2d');g.scale(k,k);g.drawImage(img,0,0);URL.revokeObjectURL(url);
+    c.toBlob(b=>b?res(b):rej(new Error('png')),'image/png')};
+  img.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('img'))};img.src=url})}
+let ovUrl=null;
+async function copyImg(svgEl){
+  const p=toPng(svgEl.outerHTML);p.catch(()=>{});
+  try{
+    if(!window.ClipboardItem||!navigator.clipboard||!navigator.clipboard.write)throw new Error('no');
+    await navigator.clipboard.write([new ClipboardItem({'image/png':p})]);note('画像をコピーしました')}
+  catch(e){try{const b=await p;if(ovUrl)URL.revokeObjectURL(ovUrl);ovUrl=URL.createObjectURL(b);$('ovimg').src=ovUrl;$('ov').hidden=false;$('ovclose').focus()}
+    catch(_){note('画像にできませんでした')}}
+}
+// 図をクリック（タップ）で拡大表示
+let vw={svg:null,z:1,name:''};
+function vwZoom(z){const st=$('vwStage'),g=st.querySelector('svg');if(!g)return;
+  if(z==='fit'){const w=+g.getAttribute('width');z=Math.min(1,(st.clientWidth-16)/w)}
+  vw.z=Math.max(.3,Math.min(4,z));g.style.width=(+g.getAttribute('width')*vw.z)+'px'}
+function openViewer(g,name){vw.svg=g;vw.name=name;$('vwStage').innerHTML=g.outerHTML;$('vw').hidden=false;vwZoom('fit');vwZoom(Math.min(1,vw.z*2));$('vwClose').focus()}
+$('vwIn').addEventListener('click',()=>vwZoom(vw.z*1.25));
+$('vwOut').addEventListener('click',()=>vwZoom(vw.z/1.25));
+$('vwFit').addEventListener('click',()=>vwZoom('fit'));
+$('vwClose').addEventListener('click',()=>{$('vw').hidden=true});
+$('vwCopy').addEventListener('click',()=>vw.svg&&copyImg(vw.svg));
+$('vwPng').addEventListener('click',()=>vw.svg&&dlImg(vw.svg,vw.name));
+const svgName=g=>{const c=g.closest('.card');if(c){const i=[...$('list').children].indexOf(c);return parse(items[i]||'').title||`図${i+1}`}return parse($('src').value).title||'図'};
+document.addEventListener('click',e=>{const g=e.target.closest('.paper svg');if(g)openViewer(g,svgName(g))});
+$('pvView').addEventListener('click',()=>{const g=$('pv').querySelector('svg');if(g)openViewer(g,svgName(g));else note('プレビューが空です')});
+// PNGダウンロード（claude.ai 上では downloads 機能、ローカルではリンク）
+let DL=null;
+try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(x=>{DL=x}).catch(()=>{})}catch(e){}
+async function dlImg(svgEl,name){
+  const fn=String(name||'diagram').replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+'.png';
+  let b;try{b=await toPng(svgEl.outerHTML)}catch(e){note('画像にできませんでした');return}
+  if(DL){try{const r=await DL.save({filename:fn,data:b});if(r&&r.status==='saved')note(fn+' を保存しました')}
+    catch(e){const c=e&&e.code;note(c==='declined'?'保存をキャンセルしました':c==='host_unavailable'?'このアプリでは保存できません。ブラウザかパソコンで開いてください':'保存できませんでした（'+(c||'error')+'）')}
+    return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);note(fn+' を保存しました');
+}
+$('pvCopy').addEventListener('click',()=>{const g=$('pv').querySelector('svg');if(g)copyImg(g);else note('プレビューが空です')});
+$('pvPng').addEventListener('click',()=>{const g=$('pv').querySelector('svg');if(g)dlImg(g,parse($('src').value).title||'図');else note('プレビューが空です')});
+const putTpl=t=>{const ta=$('src');ta.focus();ta.select();let ok=false;try{ok=document.execCommand('insertText',false,t)}catch(e){}if(!ok)ta.value=t;ta.setSelectionRange(0,0);preview()};
+$('tplUC').addEventListener('click',()=>putTpl(UC_TPL));
+$('ovclose').addEventListener('click',()=>{$('ov').hidden=true});
+$('ov').addEventListener('click',e=>{if(e.target.id==='ov')$('ov').hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('ov').hidden=true;$('vw').hidden=true}});
+
+function commit(){
+  const v=$('src').value.trim();
+  if(!v){note('入力が空です');return}
+  const d=parse(v);if(!hasBody(d)){note('図にする内容を1つ以上書いてください');return}
+  if(editing>=0){items[editing]=v;note(`#${editing+1} を更新しました`);editing=-1}
+  else{items.push(v);note(`#${items.length} を追加しました`)}
+  $('src').value='';setMode();drawList();preview();
+  $('list').lastElementChild?.scrollIntoView({block:'nearest'});
+}
+$('add').addEventListener('click',commit);
+$('src').addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();commit()}});
+$('src').addEventListener('input',preview);
+$('cancel').addEventListener('click',()=>{editing=-1;$('src').value='';setMode();drawList();preview()});
+$('clear').addEventListener('click',()=>{$('src').value='';preview();$('src').focus()});
+$('undo').addEventListener('click',()=>{if(!lastDel)return;items.splice(lastDel.i,0,lastDel.src);lastDel=null;$('undo').hidden=true;drawList();save()});
+$('copyall').addEventListener('click',()=>copy(items.join('\n\n// ----------\n\n'),'全図のテキスト'));
+$('list').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const i=+b.dataset.i,a=b.dataset.a;
+  if(a==='up'||a==='down'){const j=a==='up'?i-1:i+1;[items[i],items[j]]=[items[j],items[i]];if(editing===i)editing=j;else if(editing===j)editing=i;setMode()}
+  if(a==='edit'){editing=i;$('src').value=items[i];setMode();preview();$('src').focus();$('src').scrollIntoView({block:'center'})}
+  if(a==='dup'){items.splice(i+1,0,items[i]);if(editing>i)editing++;note(`#${i+1} を複製しました`)}
+  if(a==='copy'||a==='png'){const g=b.closest('.card').querySelector('.paper svg');if(!g)return;
+    if(a==='copy')copyImg(g);else dlImg(g,parse(items[i]).title||`図${i+1}`);return}
+  if(a==='del'){lastDel={i,src:items[i]};items.splice(i,1);if(editing===i){editing=-1;setMode()}else if(editing>i){editing--;setMode()}$('undo').hidden=false;note(`#${i+1} を削除しました`)}
+  drawList();save();
+});
+
+if(!load()){items=[SAMPLE];$('src').value=`# 通販サイト
+購入者：商品を探す、商品を注文する
+＞決済サービス：代金を支払う
+購入者 → 商品を注文する → 在庫を引き当てる → 出荷を手配する`}
+setMode();drawList();preview();
+document.fonts?.ready.then(()=>{drawList();preview()});
+}
+</script>
+</body>
+</html>
