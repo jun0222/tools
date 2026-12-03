@@ -113,6 +113,7 @@ code{background:var(--soft);padding:0 4px;border-radius:3px}
       <tr><td><code>利用者 → 本を借りる → 会員を確認する</code></td><td>矢印でつなぐ。何個でも連続できます。<strong>先頭は常にアクター</strong>（<code>＞利用者</code> なら右側）。<strong>1行が横一列</strong>になり、同じ名前が別の行にあってもまとめずに別々に描きます。末尾に <code>＞名前</code> を書くと右側のアクターにつながります。「→」は「やじるし」で変換（<code>-&gt;</code> も可）</td></tr>
       <tr><td><code>利用者：本を探す、本を借りる → 会員を確認する</code></td><td>アクター行の中でも矢印を続けられます</td></tr>
       <tr><td><code>司書 → 紙の台帳 →→ バーコード → 即時記録</code></td><td><strong>「→→」の次がソリューション</strong>（点線の箱）。先頭がアクター、その次が今の状態（As-Is）、ソリューションの後があるべき状態（To-Be）。「→→」は1行に何回でも使え、その直後がすべてソリューションになります（例：<code>担当者 → 家 →→ 徒歩 → 駅 →→ 電車 → 会社</code>）。先頭のアクターを省くと「今の状態 →→ ソリューション → あるべき状態」</td></tr>
+      <tr><td><code>利用者\n本人</code></td><td>名前の中の <code>\n</code>（バックスラッシュとn）は改行になります</td></tr>
       <tr><td><code>// メモ</code></td><td>コメント行</td></tr>
       <tr><td>コロン</td><td>全角「：」でも半角「:」でも可</td></tr>
       <tr><td>全角スペース</td><td>半角スペースと同じ扱い。名前の中の連続スペースは1つにまとめます</td></tr>
@@ -141,15 +142,17 @@ const SAMPLE=`# 図書館システム
 利用者 → 本を返す → 延滞を確認する → ＞延滞通知サービス
 - 蔵書を点検する
 司書 → 紙の貸出台帳 →→ バーコード貸出 → 即時の貸出記録`;
-const UC_TPL=`# システム名
-アクター → As Is（元の状態） →→ ソリューション → To Be（理想の状態）`;
+const UC_TPL=`アクター → As Is（元の状態） →→ ソリューション → To Be（理想の状態）`;
 const S=1.5; // 図の表示倍率
 const KEY='ucd-maker-v1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cv=document.createElement('canvas').getContext('2d');
 const FONT='"Noto Sans JP",sans-serif';
-const tw=(s,px=14)=>{cv.font=px+'px '+FONT;return cv.measureText(s).width};
+const tw=(s,px=14)=>{cv.font=px+'px '+FONT;return Math.max(...String(s).split('\\n').map(t=>cv.measureText(t).width))};
+const nl=s=>String(s).split('\\n').length;
+// 名前の中の \n（バックスラッシュとn）は改行。中央そろえで複数行にする
+const tx=(x,y,n,at='')=>{const L=String(n).split('\\n');return `<text x="${x}" y="${y+5-(L.length-1)*8.5}" text-anchor="middle" ${at}>`+L.map((t,i)=>`<tspan x="${x}" dy="${i?17:0}">${esc(t)}</tspan>`).join('')+'</text>'};
 
 let items=[],editing=-1,lastDel=null;
 function load(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.items)){items=v.items;$('src').value=v.draft??'';return true}}catch(e){}return false}
@@ -208,8 +211,8 @@ function edge(cx,cy,rx,ry,px,py){const dx=px-cx,dy=py-cy;if(!dx&&!dy)return[cx,c
 function renderUC(d){
   if(!d.ucs.length&&!d.actors.length&&!d.flows.length)return EMPTY;
   const FH=44,FG=56;
-  d.flows.forEach(f=>{f.items.forEach(b=>b.w=b.t==='uc'?Math.max(112,tw(b.n)+52):Math.max(90,tw(b.n)+32));f.w=f.items.reduce((a,b)=>a+b.w,0)+FG*(f.items.length-1)});
-  d.ucs.forEach(u=>{u.rx=Math.max(56,tw(u.name)/2+26);u.col=0});
+  d.flows.forEach(f=>{f.items.forEach(b=>b.w=b.t==='uc'?Math.max(112,tw(b.n)+52):Math.max(90,tw(b.n)+32));f.h=Math.max(FH,Math.max(...f.items.map(b=>nl(b.n)))*17+14);f.w=f.items.reduce((a,b)=>a+b.w,0)+FG*(f.items.length-1)});
+  d.ucs.forEach(u=>{u.rx=Math.max(56,tw(u.name)/2+26);u.ry=Math.max(RY,nl(u.name)*9+12);u.col=0});
   // 列：アクターに結ばれたもの・矢印を受けないものは0列。矢印の先は元の列+1
   const linked=new Set(d.links.filter(k=>d.actors[k.a].side==='L').map(k=>k.u));
   {const es=d.rels.filter(r=>!linked.has(r.to)),deg=d.ucs.map(()=>0),done=d.ucs.map(()=>false);
@@ -218,6 +221,7 @@ function renderUC(d){
     const go=i=>{done[i]=true;es.filter(r=>r.from===i&&!done[r.to]).forEach(r=>{const B=d.ucs[r.to];B.col=Math.max(B.col,d.ucs[i].col+1);if(--deg[r.to]===0)q.push(r.to)})};
     for(;;){while(q.length){const i=q.shift();if(!done[i])go(i)}
       const k=done.indexOf(false);if(k<0)break;go(k)}}
+  const MR=Math.max(RY,...d.ucs.map(u=>u.ry)),stp=Math.max(STEP,MR*2+16);
   const nc=Math.max(0,...d.ucs.map(u=>u.col))+1;
   const cw=[...Array(nc)].map((_,c)=>Math.max(c?0:120,...d.ucs.filter(u=>u.col===c).map(u=>u.rx*2)));
   const L=d.actors.filter(a=>a.side==='L'),R=d.actors.filter(a=>a.side==='R');
@@ -232,16 +236,16 @@ function renderUC(d){
       // 同じアクターのユースケースをまとめて並べ、線の交差を減らす
       const ord=d.actors.map((a,i)=>(a.side==='L'?0:1e4)+i);
       const key=u=>{const i=d.ucs.indexOf(u);const ks=d.links.filter(k=>k.u===i).map(k=>ord[k.a]);return ks.length?Math.min(...ks):2e4};
-      us.map((u,i)=>({u,k:key(u),i})).sort((a,b)=>a.k-b.k||a.i-b.i).forEach((o,i)=>o.u.y=top+RY+i*STEP)}
+      us.map((u,i)=>({u,k:key(u),i})).sort((a,b)=>a.k-b.k||a.i-b.i).forEach((o,i)=>o.u.y=top+MR+i*stp)}
     else{let p=-1e9;
       us.map((u,k)=>{const ys=d.rels.filter(r=>d.ucs[r.to]===u&&d.ucs[r.from].y!=null).map(r=>d.ucs[r.from].y);
-        return{u,want:ys.length?ys.reduce((a,b)=>a+b,0)/ys.length:top+RY+k*STEP}})
-      .sort((a,b)=>a.want-b.want).forEach(o=>{o.u.y=Math.max(o.want,p+STEP,top+RY);p=o.u.y})}
+        return{u,want:ys.length?ys.reduce((a,b)=>a+b,0)/ys.length:top+MR+k*stp}})
+      .sort((a,b)=>a.want-b.want).forEach(o=>{o.u.y=Math.max(o.want,p+stp,top+MR);p=o.u.y})}
     cx+=w+CGAP});
-  let ucB=Math.max(top,...d.ucs.map(u=>u.y+RY));
+  let ucB=Math.max(top,...d.ucs.map(u=>u.y+u.ry));
   // As-Is →→ ソリューション → To-Be の行はユースケースの下に横一列で
-  {let fy=(d.ucs.length?ucB+30:top)+FH/2;d.flows.forEach(f=>{f.y=fy;let x=boxX+PAD;f.items.forEach(b=>{b.x=x;x+=b.w+FG});fy+=FH+26});
-   if(d.flows.length)ucB=d.flows[d.flows.length-1].y+FH/2}
+  {let fy=(d.ucs.length?ucB+30:top);d.flows.forEach(f=>{f.y=fy+f.h/2;let x=boxX+PAD;f.items.forEach(b=>{b.x=x;x+=b.w+FG});fy+=f.h+26});
+   if(d.flows.length){const f=d.flows[d.flows.length-1];ucB=f.y+f.h/2}}
   // アクター配置
   const place=(list,x)=>{let p=-1e9;
     list.map((a,k)=>{const ys=d.links.filter(l=>d.actors[l.a]===a).map(l=>d.ucs[l.u].y).concat(d.flows.filter(f=>(f.a!=null&&d.actors[f.a]===a)||(f.ra!=null&&d.actors[f.ra]===a)).map(f=>f.y));
@@ -253,28 +257,28 @@ function renderUC(d){
   const W=boxX+boxW+(rw?40+rw:0)+10,H=boxY+boxH+12;
   let s=svgHead(W,H,d.title||'ユースケース図');
   s+=`<rect x="${boxX}" y="${boxY}" width="${boxW}" height="${boxH}" fill="#fff" stroke="#1a1a1c" stroke-width="1.5"/>`;
-  if(d.title)s+=`<text x="${boxX+boxW/2}" y="${boxY+30}" text-anchor="middle" font-weight="700" font-size="16" fill="#1a1a1c">${esc(d.title)}</text>`;
+  if(d.title)s+=tx(boxX+boxW/2,boxY+25,d.title,'font-weight="700" font-size="16" fill="#1a1a1c"');
   // 関連線
   d.links.forEach(l=>{const a=d.actors[l.a],u=d.ucs[l.u];const sx=a.side==='L'?a.x+16:a.x-16,sy=a.y-8;
-    const[ex,ey]=edge(u.x,u.y,u.rx,RY,sx,sy);s+=`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#1a1a1c" stroke-width="1.2"/>`});
+    const[ex,ey]=edge(u.x,u.y,u.rx,u.ry,sx,sy);s+=`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#1a1a1c" stroke-width="1.2"/>`});
   // 矢印
   d.rels.forEach(r=>{const A=d.ucs[r.from],B=d.ucs[r.to];
-    const[x1,y1]=edge(A.x,A.y,A.rx,RY,B.x,B.y),[x2,y2]=edge(B.x,B.y,B.rx,RY,A.x,A.y);
+    const[x1,y1]=edge(A.x,A.y,A.rx,A.ry,B.x,B.y),[x2,y2]=edge(B.x,B.y,B.rx,B.ry,A.x,A.y);
     s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1a1a1c" stroke-width="1.2" marker-end="url(#ar)"/>`});
-  d.ucs.forEach(u=>{s+=`<ellipse cx="${u.x}" cy="${u.y}" rx="${u.rx}" ry="${RY}" fill="#e8f1fe" stroke="#0017c1" stroke-width="1.5"/><text x="${u.x}" y="${u.y+5}" text-anchor="middle" fill="#1a1a1c">${esc(u.name)}</text>`});
+  d.ucs.forEach(u=>{s+=`<ellipse cx="${u.x}" cy="${u.y}" rx="${u.rx}" ry="${u.ry}" fill="#e8f1fe" stroke="#0017c1" stroke-width="1.5"/>${tx(u.x,u.y,u.name,'fill="#1a1a1c"')}`});
   d.flows.forEach(f=>{
     if(f.a!=null){const a=d.actors[f.a],L=a.side==='L',sx=L?a.x+16:a.x-16,sy=a.y-8,b=L?f.items[0]:f.items[f.items.length-1];
       s+=`<line x1="${sx}" y1="${sy}" x2="${L?b.x:b.x+b.w}" y2="${f.y}" stroke="#1a1a1c" stroke-width="1.2"/>`}
     if(f.ra!=null){const a=d.actors[f.ra],b=f.items[f.items.length-1];
       s+=`<line x1="${b.x+b.w}" y1="${f.y}" x2="${a.x-16}" y2="${a.y-8}" stroke="#1a1a1c" stroke-width="1.2"/>`}
     f.items.forEach((b,k)=>{const sol=b.t==='sol';
-      s+=b.t==='uc'?`<ellipse cx="${b.x+b.w/2}" cy="${f.y}" rx="${b.w/2}" ry="${FH/2}" fill="#e8f1fe" stroke="#0017c1" stroke-width="1.5"/><text x="${b.x+b.w/2}" y="${f.y+5}" text-anchor="middle" fill="#1a1a1c">${esc(b.n)}</text>`
-        :`<rect x="${b.x}" y="${f.y-FH/2}" width="${b.w}" height="${FH}" fill="${sol?'#fff':'#e8f1fe'}" stroke="${sol?'#1a1a1c':'#0017c1'}" stroke-width="1.5"${sol?' stroke-dasharray="6 4"':''}/>`+
-        `<text x="${b.x+b.w/2}" y="${f.y+5}" text-anchor="middle" fill="#1a1a1c"${sol?' font-weight="700"':''}>${esc(b.n)}</text>`;
+      s+=b.t==='uc'?`<ellipse cx="${b.x+b.w/2}" cy="${f.y}" rx="${b.w/2}" ry="${f.h/2}" fill="#e8f1fe" stroke="#0017c1" stroke-width="1.5"/>${tx(b.x+b.w/2,f.y,b.n,'fill="#1a1a1c"')}`
+        :`<rect x="${b.x}" y="${f.y-f.h/2}" width="${b.w}" height="${f.h}" fill="${sol?'#fff':'#e8f1fe'}" stroke="${sol?'#1a1a1c':'#0017c1'}" stroke-width="1.5"${sol?' stroke-dasharray="6 4"':''}/>`+
+        tx(b.x+b.w/2,f.y,b.n,`fill="#1a1a1c"${sol?' font-weight="700"':''}`);
       if(k)s+=`<line x1="${b.x-FG+6}" y1="${f.y}" x2="${b.x-6}" y2="${f.y}" stroke="#1a1a1c" stroke-width="1.4" marker-end="url(#ar)"/>`})});
   d.actors.forEach(a=>{const{x,y}=a;
     s+=`<g stroke="#1a1a1c" stroke-width="1.6" fill="none"><circle cx="${x}" cy="${y-30}" r="9" fill="#fff"/><line x1="${x}" y1="${y-21}" x2="${x}" y2="${y+4}"/><line x1="${x-15}" y1="${y-12}" x2="${x+15}" y2="${y-12}"/><line x1="${x}" y1="${y+4}" x2="${x-12}" y2="${y+24}"/><line x1="${x}" y1="${y+4}" x2="${x+12}" y2="${y+24}"/></g>`;
-    s+=`<text x="${x}" y="${y+42}" text-anchor="middle" font-size="13" fill="#1a1a1c">${esc(a.name)}</text>`});
+    s+=tx(x,y+37,a.name,'font-size="13" fill="#1a1a1c"')});
   return s+'</svg>';
 }
 
